@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormicDose vezérlő</title>
+<meta name="claude:search" content="Chrome-ban futó Web Bluetooth tesztoldal FormicDose adagoló eszközök vezérléséhez. Csatlakozás után látszik az állapot, indítható és leállítható a program, átnevezhetők a programok és állíthatók az eszközbeállítások; több eszközre csoportos parancs is küldhető. Mobilra tervezett, zöld akcentusú kezelőfelület üzenetnaplóval.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: munkaeszköz, nyugodt és egyértelmű – terepen, telefonon használják
+   IDEA: a készülék kezelőpanelje: állapotkijelző, nagy Start/Stop, alatta a beállítások
+   PICTURE: az állapotkártya, nagy futásidővel és Start/Stop gombbal
+   COLOUR and TYPE: a logó zöldje (#5a9e2f) vezet, mély erdőzöld éjjel; Figtree
+   LAYOUT: egy oszlop, kártyák egymás alatt, 720px-ig két oszlop nélkül */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f1,#0f1510);--card:light-dark(#fff,#18211a);--ink:light-dark(#18231a,#e6efe4);--mute:light-dark(#5d6b5f,#9aab9c);--line:light-dark(#dbe4d6,#2a372c);--acc:#5a9e2f;--acc2:light-dark(#3f7a1c,#8fd45d);--bad:light-dark(#b42318,#ff8a7a);--warn:light-dark(#9a6700,#f2c14e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.1;text-wrap:balance}h2{font-size:20px;margin-bottom:12px}
+button,select,input{font:inherit;font-size:16px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,14px) 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:14px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--acc);color:#fff;padding:22px max(4vw,14px) 26px}
+.top .in{max-width:760px;margin:0 auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.top h1{font-size:32px;font-weight:800}.top p{margin:4px 0 0;opacity:.9}
+.top .btn{background:#fff;color:#2c5a12;border:0;font-weight:700}
+#nobt{display:none;border-color:var(--bad)}
+</style>
+<header class="top"><div class="in">
+  <div><h1>FormicDose vezérlő</h1><p id="hdr">Nincs csatlakoztatott eszköz</p></div>
+  <button class="btn" id="bAdd">+ Eszköz csatlakoztatása</button>
+</div></header>
+
+<main class="wrap">
+<div class="card" id="nobt"><h2>A Bluetooth itt nem érhető el</h2>
+<p id="nobtTxt">Ez az oldal a Web Bluetooth funkciót használja, ami Androidon a Chrome böngészőben működik. Ha Chrome-ban vagy, és mégis ezt látod, akkor a beágyazott nézet tiltja a Bluetooth-t: ezt jelezd, és áttesszük az oldalt GitHub Pagesre.</p></div>
+
+<style>
+.devs{display:flex;gap:8px;flex-wrap:wrap}
+.dev{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 12px 6px 8px;background:var(--bg)}
+.dev.act{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.dev input{width:20px;min-height:20px}.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}.dot.on{background:var(--acc)}
+.dev button{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;min-height:32px;padding:0}
+</style>
+<section class="card"><h2>Eszközök</h2>
+  <div class="devs" id="devs"><span class="mute">Még nincs eszköz. Az eszközön a Bluetooth legyen Be; első alkalommal a menüben indítsd a Bluetooth párosítást.</span></div>
+  <p class="mute" style="margin:10px 0 0">Koppints egy eszközre a kezeléséhez. A pipával jelölt eszközök a csoportos parancsokhoz kellenek.</p>
+</section>
+
+<style>
+.stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:6px 0 16px}
+.big{font-size:clamp(34px,9vw,48px);font-weight:800;line-height:1;white-space:nowrap}
+.kv{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
+.kv b{font-weight:600;white-space:nowrap}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 140px}
+.msg{min-height:22px;margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.warn{color:var(--warn)}.msg.ok{color:var(--acc2)}
+</style>
+<section class="card" id="cStat" hidden><h2 id="sTitle">Állapot</h2>
+  <div class="mute" id="sState">–</div>
+  <div class="big" id="sTime">–</div>
+  <div class="stat">
+    <div class="kv"><span>Hőmérséklet</span><b id="sTemp">–</b></div>
+    <div class="kv"><span>Akkumulátor</span><b id="sBatt">–</b></div>
+    <div class="kv"><span>Kiválasztott program</span><b id="sSel">–</b></div>
+    <div class="kv"><span>Legutóbbi program</span><b id="sLast">–</b></div>
+  </div>
+  <div class="row">
+    <select id="selProg" aria-label="Program"></select>
+    <button class="btn pri" id="bStart">Start</button>
+    <button class="btn" id="bStop">Stop</button>
+  </div>
+  <div class="msg" id="mStat"></div>
+</section>
+
+<style>
+.prog{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.prog b{text-align:right}.prog .sel{color:var(--acc2);font-weight:700}
+</style>
+<section class="card" id="cProg" hidden><h2>Programok</h2>
+  <div id="progs"><span class="mute">Betöltés…</span></div>
+  <div class="msg" id="mProg"></div>
+</section>
+
+<style>
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.form label span{white-space:nowrap}
+.chk{flex-direction:row!important;align-items:center;gap:10px!important;color:var(--ink)!important;font-size:16px!important}
+.chk input{width:22px;min-height:22px}
+@media(max-width:520px){.form{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="card" id="cSet" hidden><h2>Eszköz beállítások</h2>
+  <form class="form" id="fSet">
+    <label><span>Nyelv</span><select name="lang"><option value="hu">Magyar</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label>
+    <label><span>Képernyő kikapcsolás (s)</span><input name="scr_off" type="number" min="20" max="600" step="10" inputmode="numeric"></label>
+    <label><span>Fényerő (%)</span><input name="bright" type="number" min="10" max="100" step="10" inputmode="numeric"></label>
+    <label><span>Eszköz címe</span><input name="addr" type="number" min="1" max="65535" step="1" inputmode="numeric"></label>
+    <label><span>Hőmérséklet egysége (kijelző)</span><select name="t_unit"><option value="C">°C</option><option value="F">°F</option></select></label>
+    <label class="chk"><input name="t_comp" type="checkbox"> Hőmérséklet kompenzáció</label>
+    <label class="chk"><input name="bt" type="checkbox"> Bluetooth bekapcsolva</label>
+    <label><span>Eszköz órája</span><input name="datetime" readonly></label>
+  </form>
+  <div class="row" style="margin-top:14px">
+    <button class="btn pri" id="bSave">Változások mentése</button>
+    <button class="btn" id="bSync">Óra a telefonhoz</button>
+    <button class="btn" id="bReload">Újraolvasás</button>
+  </div>
+  <div class="msg" id="mSet"></div>
+</section>
+
+<section class="card" id="cGrp" hidden><h2>Csoportos parancs</h2>
+  <p class="mute" style="margin-top:0">A pipával jelölt eszközökre egymás után küldi ki a parancsot, és eszközönként mutatja az eredményt.</p>
+  <div class="row">
+    <select id="gProg" aria-label="Program a csoporthoz"></select>
+    <button class="btn" id="gSel">Program kiválasztása</button>
+    <button class="btn pri" id="gStart">Start</button>
+    <button class="btn" id="gStop">Stop</button>
+  </div>
+  <div id="gRes" class="msg"></div>
+</section>
+
+<style>
+#log{height:220px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<section class="card"><h2>Üzenetnapló</h2>
+  <div id="log"></div>
+  <div class="row" style="margin-top:10px">
+    <input id="raw" placeholder='{"cmd":"get","p":"*"}' aria-label="Nyers parancs">
+    <button class="btn" id="bRaw" style="flex:0 0 auto">Küldés</button>
+    <button class="btn" id="bCopy" style="flex:0 0 auto">Napló másolása</button>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const SVC='8d46cc34-1a18-4b1f-8f5d-50792dff208b',RX='4cab9c27-3610-413f-8963-46ab4fcaf0db',TX='c9babd6a-19cb-417a-af88-bf15ddba3ec8';
+const ERR={unknown_cmd:'Ismeretlen parancs',unknown_param:'Ismeretlen paraméter',bad_value:'Hibás érték',range:'Tartományon kívül',step:'Nem illeszkedik a lépésközhöz',readonly:'Csak olvasható',running:'Már fut egy program',not_ready:'Még nincs megvalósítva'};
+const $=id=>document.getElementById(id), enc=new TextEncoder();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const devs=[]; let act=null;
+const logLines=[];
+function log(dir,name,txt){const t=new Date().toTimeString().slice(0,8);logLines.push(`${t} ${dir} ${name}: ${txt}`);if(logLines.length>200)logLines.shift();const el=$('log');el.textContent=logLines.join('\n');el.scrollTop=el.scrollHeight}
+function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className='msg '+cls}
+function errText(r){return (ERR[r.err]||r.err||'Hiba')+(r.p?` (${r.p})`:'')}
+function localISO(d=new Date()){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`}
+function fmtMin(m){if(m==null)return '–';const d=Math.floor(m/1440),h=Math.floor(m/60)%24,mm=m%60;return (d?d+'n ':'')+h+'ó '+String(mm).padStart(2,'0')+'p'}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+class Dev{
+  constructor(device){this.device=device;this.name=device.name||'FormicDose';this.buf='';this.dec=new TextDecoder();this.pend=new Map();this.nid=1;this.q=Promise.resolve();this.v={};this.progs=[];this.checked=true;
+    device.addEventListener('gattserverdisconnected',()=>{this.rx=null;log('×',this.name,'kapcsolat bontva');render()})}
+  get on(){return !!(this.device.gatt&&this.device.gatt.connected&&this.rx)}
+  async connect(){
+    const srv=await this.device.gatt.connect();
+    const svc=await srv.getPrimaryService(SVC);
+    const rx=await svc.getCharacteristic(RX), tx=await svc.getCharacteristic(TX);
+    tx.addEventListener('characteristicvaluechanged',e=>this.data(e.target.value));
+    for(let i=0;;i++){try{await tx.startNotifications();break}catch(e){if(i>=12)throw e;await sleep(2500)}} // párosítás alatt újrapróbál
+    this.rx=rx;
+    log('✓',this.name,'csatlakozva');
+  }
+  data(dv){this.buf+=this.dec.decode(dv,{stream:true});let i;while((i=this.buf.indexOf('\n'))>=0){const l=this.buf.slice(0,i).trim();this.buf=this.buf.slice(i+1);if(l)this.line(l)}}
+  line(l){log('←',this.name,l);let m;try{m=JSON.parse(l)}catch{return}
+    if(m.id!=null&&this.pend.has(m.id)){const p=this.pend.get(m.id);this.pend.delete(m.id);clearTimeout(p.t);p.res(m)}
+    else if(m.evt)this.event(m)}
+  event(m){
+    if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
+    if(m.evt==='state')Object.assign(this.v,{running:m.running,run_prog:m.run_prog,run_min:m.run_min});
+    if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
+    if(this===act){showStat();if(m.evt==='changed')fillForm();if(m.evt==='prog')showProgs()}
+  }
+  cmd(obj,timeout=8000){ // egyszerre egy GATT-művelet: sorba állítjuk
+    const run=async()=>{
+      const id=this.nid++, txt=JSON.stringify({id,...obj});
+      log('→',this.name,txt);
+      const p=new Promise((res,rej)=>{const t=setTimeout(()=>{this.pend.delete(id);rej(new Error('Nincs válasz'))},timeout);this.pend.set(id,{res,t})});
+      const b=enc.encode(txt+'\n');
+      for(let o=0;o<b.length;o+=20)await this.rx.writeValueWithResponse(b.slice(o,o+20));
+      return p};
+    const r=this.q.then(run,run);this.q=r.catch(()=>{});return r}
+  async load(){
+    this.info=await this.cmd({cmd:'info'},30000);
+    if(this.info.name)this.name=this.info.name;
+    await this.cmd({cmd:'set',v:{datetime:localISO()}});
+    const g=await this.cmd({cmd:'get',p:'*'});if(g.ok)this.v=g.v;
+  }
+  async loadProgs(){this.progs=[];for(let n=1;n<=9;n++){const r=await this.cmd({cmd:'prog_get',n});this.progs.push({n,name:r.ok?r.name:''})}}
+}
+
+function progOpts(sel){return Array.from({length:9},(_,i)=>{const n=i+1,nm=act&&act.progs[i]?act.progs[i].name:'';return `<option value="${n}"${n===sel?' selected':''}>${n}.${nm?' '+esc(nm):''}</option>`}).join('')}
+
+function render(){
+  const box=$('devs');
+  if(!devs.length){return}
+  box.innerHTML=devs.map((d,i)=>`<span class="dev${d===act?' act':''}"><input type="checkbox" data-c="${i}"${d.checked?' checked':''} aria-label="Csoporthoz"><span class="dot${d.on?' on':''}"></span><button data-d="${i}">${esc(d.name)}</button></span>`).join('');
+  $('hdr').textContent=act?`${act.name} · ${act.on?'csatlakozva':'nincs kapcsolat'}${act.info?' · '+act.info.fw:''}`:'Nincs kiválasztott eszköz';
+  const has=!!act&&act.on;['cStat','cProg','cSet'].forEach(id=>$(id).hidden=!has);
+  $('cGrp').hidden=devs.length<1;
+  $('gProg').innerHTML=progOpts(1);
+  if(has){showStat();fillForm();showProgs()}
+}
+function showStat(){
+  const v=act.v;
+  $('sTitle').textContent=act.name;
+  $('sState').textContent=v.running?`Fut: ${v.run_prog}. program · eltelt idő`:'Nem fut program · utolsó futás ideje';
+  $('sTime').textContent=fmtMin(v.run_min);
+  $('sTemp').textContent=v.temp!=null?v.temp.toFixed(1)+' °C':'–';
+  $('sBatt').textContent=v.batt!=null?v.batt+' %':'nincs adat';
+  $('sSel').textContent=v.sel_prog??'–';
+  $('sLast').textContent=v.last_prog??'–';
+  $('selProg').innerHTML=progOpts(v.sel_prog);
+  $('bStart').disabled=!!v.running;$('bStop').disabled=!v.running;
+}
+let formDirty=false;
+function fillForm(){
+  if(formDirty)return;const f=$('fSet'),v=act.v;
+  for(const el of f.elements){if(!(el.name in v))continue;if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]??''}
+}
+function showProgs(){
+  if(!act.progs.length){$('progs').innerHTML='<span class="mute">Betöltés…</span>';return}
+  $('progs').innerHTML=act.progs.map(p=>`<div class="prog"><span${p.n===act.v.sel_prog?' class="sel"':''}>${p.n}.</span><input data-p="${p.n}" maxlength="16" value="${esc(p.name)}" placeholder="(nincs név)" aria-label="${p.n}. program neve"><button class="btn" data-ps="${p.n}">Mentés</button></div>`).join('');
+}
+
+async function selectDev(d){
+  act=d;formDirty=false;render();
+  try{
+    if(!d.on){$('hdr').textContent=d.name+' · csatlakozás…';await d.connect();$('hdr').textContent=d.name+' · párosítás / betöltés…'}
+    await d.load();render();
+    await d.loadProgs();render();
+  }catch(e){log('!',d.name,e.message);$('hdr').textContent=`${d.name} · hiba: ${e.message}`;render()}
+}
+
+$('bAdd').onclick=async()=>{
+  if(!navigator.bluetooth){$('nobt').style.display='block';return}
+  try{
+    const device=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'FormicDose'}],optionalServices:[SVC]});
+    let d=devs.find(x=>x.device.id===device.id);if(!d){d=new Dev(device);devs.push(d)}
+    await selectDev(d);
+  }catch(e){
+    if(e.name==='NotFoundError')return; // a felhasználó bezárta a választót
+    if(e.name==='SecurityError'||e.name==='NotAllowedError'){$('nobt').style.display='block';$('nobtTxt').textContent='A böngésző ebben a nézetben nem engedi a Bluetooth-t ('+e.message+'). Ezt jelezd, és áttesszük az oldalt GitHub Pagesre.'}
+    log('!','oldal',e.name+': '+e.message)}
+};
+$('devs').onclick=e=>{const b=e.target.closest('[data-d]');if(b)selectDev(devs[+b.dataset.d]);const c=e.target.closest('[data-c]');if(c)devs[+c.dataset.c].checked=c.checked};
+
+async function run(id,obj,okText){
+  try{const r=await act.cmd(obj);if(r.ok){msg(id,r.warn==='running'?okText+' – figyelem: a program fut!':okText,r.warn?'warn':'ok')}else msg(id,errText(r),'err');return r}
+  catch(e){msg(id,e.message,'err')}
+}
+$('bStart').onclick=()=>run('mStat',{cmd:'start',n:+$('selProg').value},'Elindítva');
+$('bStop').onclick=()=>run('mStat',{cmd:'stop'},'Leállítva');
+$('selProg').onchange=()=>run('mStat',{cmd:'select',n:+$('selProg').value},'Program kiválasztva').then(r=>{if(r&&r.ok){act.v.sel_prog=+$('selProg').value;showStat();showProgs()}});
+$('progs').onclick=async e=>{const b=e.target.closest('[data-ps]');if(!b)return;const n=+b.dataset.ps,name=document.querySelector(`[data-p="${n}"]`).value.trim();
+  const r=await run('mProg',{cmd:'prog_set',n,name},`${n}. program mentve`);if(r&&r.ok){act.progs[n-1].name=name;showStat()}};
+
+$('fSet').addEventListener('input',()=>{formDirty=true;msg('mSet','Nem mentett változások','warn')});
+$('fSet').addEventListener('submit',e=>e.preventDefault());
+$('bSave').onclick=async()=>{
+  const f=$('fSet'),v={};
+  for(const el of f.elements){if(!el.name||el.readOnly)continue;let x=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(x!==act.v[el.name])v[el.name]=x}
+  if(!Object.keys(v).length){formDirty=false;msg('mSet','Nincs változás');return}
+  const r=await run('mSet',{cmd:'set',v},'Mentve');
+  if(r&&r.ok){Object.assign(act.v,v);formDirty=false;fillForm();if(r.warn==='bt_off')msg('mSet','Mentve – a Bluetooth kikapcsolt, a kapcsolat bontódik','warn')}
+};
+$('bSync').onclick=async()=>{const r=await run('mSet',{cmd:'set',v:{datetime:localISO()}},'Óra beállítva');if(r&&r.ok){act.v.datetime=localISO();if(!formDirty)fillForm()}};
+$('bReload').onclick=async()=>{formDirty=false;const r=await act.cmd({cmd:'get',p:'*'}).catch(e=>({ok:false,err:e.message}));if(r.ok){act.v=r.v;render();msg('mSet','Újraolvasva','ok')}else msg('mSet',errText(r),'err')};
+
+async function group(obj,label){
+  const sel=devs.filter(d=>d.checked);if(!sel.length){msg('gRes','Nincs kijelölt eszköz','warn');return}
+  const out=[];msg('gRes','Folyamatban…');
+  for(const d of sel){
+    try{if(!d.on){await d.connect();await d.cmd({cmd:'info'},30000)}
+      const r=await d.cmd(obj);out.push(`${d.name}: ${r.ok?'OK'+(r.warn?' (figyelem: '+r.warn+')':''):errText(r)}`);
+      const s=await d.cmd({cmd:'status'});if(s.ok)Object.assign(d.v,s)}
+    catch(e){out.push(`${d.name}: ${e.message}`)}
+    $('gRes').textContent=out.join(' · ')}
+  msg('gRes',label+': '+out.join(' · '),out.every(x=>x.endsWith('OK'))?'ok':'warn');render();
+}
+$('gSel').onclick=()=>group({cmd:'select',n:+$('gProg').value},'Program kiválasztása');
+$('gStart').onclick=()=>group({cmd:'start',n:+$('gProg').value},'Start');
+$('gStop').onclick=()=>group({cmd:'stop'},'Stop');
+
+$('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!','oldal','Érvénytelen JSON');return}
+  if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
+$('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
+
+setInterval(async()=>{if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);showStat()}}catch{}}},30000);
+if(!navigator.bluetooth)$('nobt').style.display='block';
+}
+</script>
+</body>
+</html>
