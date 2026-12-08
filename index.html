@@ -105,6 +105,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
     <label><span>Nyelv</span><select name="lang"><option value="hu">Magyar</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label>
     <label><span>Képernyő kikapcsolás (s)</span><input name="scr_off" type="number" min="20" max="600" step="10" inputmode="numeric"></label>
     <label><span>Fényerő (%)</span><input name="bright" type="number" min="10" max="100" step="10" inputmode="numeric"></label>
+    <label><span>Szövegméret</span><select name="font"><option value="small">Kicsi</option><option value="large">Nagy</option></select></label>
     <label><span>Eszköz címe</span><input name="addr" type="number" min="1" max="65535" step="1" inputmode="numeric"></label>
     <label><span>Hőmérséklet egysége (kijelző)</span><select name="t_unit"><option value="C">°C</option><option value="F">°F</option></select></label>
     <label class="chk"><input name="t_comp" type="checkbox"> Hőmérséklet kompenzáció</label>
@@ -230,7 +231,7 @@ function fillForm(){
 }
 function showProgs(){
   if(!act.progs.length){$('progs').innerHTML='<span class="mute">Betöltés…</span>';return}
-  $('progs').innerHTML=act.progs.map(p=>`<div class="prog"><span${p.n===act.v.sel_prog?' class="sel"':''}>${p.n}.</span><input data-p="${p.n}" maxlength="16" value="${esc(p.name)}" placeholder="(nincs név)" aria-label="${p.n}. program neve"><button class="btn" data-ps="${p.n}">Mentés</button></div>`).join('');
+  $('progs').innerHTML=act.progs.map(p=>`<div class="prog"><span${p.n===act.v.sel_prog?' class="sel"':''}>${p.n}.</span><input data-p="${p.n}" maxlength="10" value="${esc(p.name)}" placeholder="(nincs név)" aria-label="${p.n}. program neve"><button class="btn" data-ps="${p.n}">Mentés</button></div>`).join('');
 }
 
 async function selectDev(d){
