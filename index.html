@@ -70,6 +70,10 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
   <div class="mute" id="sState">–</div>
   <div class="big" id="sTime">–</div>
   <div class="stat">
+    <div class="kv"><span>Hátralévő</span><b id="sRem">–</b></div>
+    <div class="kv"><span>Következő adag</span><b id="sNext">–</b></div>
+    <div class="kv"><span>Pumpált</span><b id="sPump">–</b></div>
+    <div class="kv"><span>Határolás</span><b id="sLim">–</b></div>
     <div class="kv"><span>Hőmérséklet</span><b id="sTemp">–</b></div>
     <div class="kv"><span>Akkumulátor</span><b id="sBatt">–</b></div>
     <div class="kv"><span>Kiválasztott program</span><b id="sSel">–</b></div>
@@ -84,10 +88,13 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
 </section>
 
 <style>
-.prog{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
-.prog b{text-align:right}.prog .sel{color:var(--acc2);font-weight:700}
+.prog{display:grid;grid-template-columns:2.2em minmax(0,1fr) repeat(3,4.6em) auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+.prog .sel{color:var(--acc2);font-weight:700}.prog label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:2px}
+.prog input[type=number]{padding:0 6px}.prog .pp{display:contents}
+@media(max-width:600px){.prog{grid-template-columns:2em minmax(0,1fr) auto}.prog .pp{grid-column:2/4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}
 </style>
 <section class="card" id="cProg" hidden><h2>Programok</h2>
+  <p class="mute" style="margin-top:0">Név (max. 10 karakter), napok száma (1–144), napi adagszám (1–1440), napi mennyiség (20–75 ml).</p>
   <div id="progs"><span class="mute">Betöltés…</span></div>
   <div class="msg" id="mProg"></div>
 </section>
@@ -156,6 +163,7 @@ function log(dir,name,txt){const t=new Date().toTimeString().slice(0,8);logLines
 function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className='msg '+cls}
 function errText(r){return (ERR[r.err]||r.err||'Hiba')+(r.p?` (${r.p})`:'')}
 function localISO(d=new Date()){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`}
+function fmtSec(x){if(x==null)return '–';const h=Math.floor(x/3600),m=Math.floor(x/60)%60,s=x%60,p=n=>String(n).padStart(2,'0');return h?`${h}:${p(m)}:${p(s)}`:`${m}:${p(s)}`}
 function fmtMin(m){if(m==null)return '–';const d=Math.floor(m/1440),h=Math.floor(m/60)%24,mm=m%60;return (d?d+'n ':'')+h+'ó '+String(mm).padStart(2,'0')+'p'}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -178,7 +186,7 @@ class Dev{
     else if(m.evt)this.event(m)}
   event(m){
     if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
-    if(m.evt==='state')Object.assign(this.v,{running:m.running,run_prog:m.run_prog,run_min:m.run_min});
+    if(m.evt==='state'){const{evt,...rest}=m;Object.assign(this.v,rest)}
     if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
     if(this===act){showStat();if(m.evt==='changed')fillForm();if(m.evt==='prog')showProgs()}
   }
@@ -197,7 +205,7 @@ class Dev{
     await this.cmd({cmd:'set',v:{datetime:localISO()}});
     const g=await this.cmd({cmd:'get',p:'*'});if(g.ok)this.v=g.v;
   }
-  async loadProgs(){this.progs=[];for(let n=1;n<=9;n++){const r=await this.cmd({cmd:'prog_get',n});this.progs.push({n,name:r.ok?r.name:''})}}
+  async loadProgs(){this.progs=[];for(let n=1;n<=9;n++){const r=await this.cmd({cmd:'prog_get',n});this.progs.push({n,name:r.ok?r.name:'',params:(r.ok&&r.params)||{}})}}
 }
 
 function progOpts(sel){return Array.from({length:9},(_,i)=>{const n=i+1,nm=act&&act.progs[i]?act.progs[i].name:'';return `<option value="${n}"${n===sel?' selected':''}>${n}.${nm?' '+esc(nm):''}</option>`}).join('')}
@@ -215,14 +223,19 @@ function render(){
 function showStat(){
   const v=act.v;
   $('sTitle').textContent=act.name;
-  $('sState').textContent=v.running?`Fut: ${v.run_prog}. program · eltelt idő`:'Nem fut program · utolsó futás ideje';
-  $('sTime').textContent=fmtMin(v.run_min);
+  $('sState').textContent=v.state==='countdown'?`Indulás ${v.countdown_s??''} s múlva`:v.running?`Fut: ${v.run_prog}. program · eltelt idő`:'Nem fut program · utolsó futás ideje';
+  $('sTime').textContent=v.state==='countdown'?(v.countdown_s??'–')+' s':fmtMin(v.run_min);
+  $('sRem').textContent=v.running?fmtMin(v.remaining_min):'–';
+  $('sNext').textContent=v.running?fmtSec(v.next_dose_s):'–';
+  $('sPump').textContent=v.running||v.pumped_ml?`${(v.pumped_ml??0).toFixed(1)}${v.planned_ml?' / '+Math.round(v.planned_ml):''} ml`:'–';
+  $('sLim').textContent=v.limit_pct!=null?v.limit_pct+' %':'–';
   $('sTemp').textContent=v.temp!=null?v.temp.toFixed(1)+' °C':'–';
   $('sBatt').textContent=v.batt!=null?v.batt+' %':'nincs adat';
   $('sSel').textContent=v.sel_prog??'–';
   $('sLast').textContent=v.last_prog??'–';
   $('selProg').innerHTML=progOpts(v.sel_prog);
-  $('bStart').disabled=!!v.running;$('bStop').disabled=!v.running;
+  const busy=v.running||v.state==='countdown';
+  $('bStart').disabled=!!busy;$('bStop').disabled=!busy;$('bStop').textContent=v.state==='countdown'?'Indulás megszakítása':'Stop';
 }
 let formDirty=false;
 function fillForm(){
@@ -231,7 +244,8 @@ function fillForm(){
 }
 function showProgs(){
   if(!act.progs.length){$('progs').innerHTML='<span class="mute">Betöltés…</span>';return}
-  $('progs').innerHTML=act.progs.map(p=>`<div class="prog"><span${p.n===act.v.sel_prog?' class="sel"':''}>${p.n}.</span><input data-p="${p.n}" maxlength="10" value="${esc(p.name)}" placeholder="(nincs név)" aria-label="${p.n}. program neve"><button class="btn" data-ps="${p.n}">Mentés</button></div>`).join('');
+  const num=(n,k,lab,min,max,val)=>`<label>${lab}<input type="number" data-k="${k}" data-n="${n}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(val??'')}"></label>`;
+  $('progs').innerHTML=act.progs.map(p=>`<div class="prog"><span${p.n===act.v.sel_prog?' class="sel"':''}>${p.n}.</span><input data-p="${p.n}" maxlength="10" value="${esc(p.name)}" placeholder="(nincs név)" aria-label="${p.n}. program neve"><span class="pp">${num(p.n,'days','Nap',1,144,p.params.days)}${num(p.n,'doses','Adag/nap',1,1440,p.params.doses)}${num(p.n,'daily_ml','ml/nap',20,75,p.params.daily_ml)}</span><button class="btn" data-ps="${p.n}">Mentés</button></div>`).join('');
 }
 
 async function selectDev(d){
@@ -260,11 +274,12 @@ async function run(id,obj,okText){
   try{const r=await act.cmd(obj);if(r.ok){msg(id,r.warn==='running'?okText+' – figyelem: a program fut!':okText,r.warn?'warn':'ok')}else msg(id,errText(r),'err');return r}
   catch(e){msg(id,e.message,'err')}
 }
-$('bStart').onclick=()=>run('mStat',{cmd:'start',n:+$('selProg').value},'Elindítva');
-$('bStop').onclick=()=>run('mStat',{cmd:'stop'},'Leállítva');
+$('bStart').onclick=()=>run('mStat',{cmd:'start',n:+$('selProg').value},'Indul 60 s múlva (az eszközön * megszakítja)').then(r=>{if(r&&r.ok)refreshStatus()});
+$('bStop').onclick=()=>run('mStat',{cmd:'stop'},'Leállítva').then(r=>{if(r&&r.ok)refreshStatus()});
 $('selProg').onchange=()=>run('mStat',{cmd:'select',n:+$('selProg').value},'Program kiválasztva').then(r=>{if(r&&r.ok){act.v.sel_prog=+$('selProg').value;showStat();showProgs()}});
 $('progs').onclick=async e=>{const b=e.target.closest('[data-ps]');if(!b)return;const n=+b.dataset.ps,name=document.querySelector(`[data-p="${n}"]`).value.trim();
-  const r=await run('mProg',{cmd:'prog_set',n,name},`${n}. program mentve`);if(r&&r.ok){act.progs[n-1].name=name;showStat()}};
+  const params={};document.querySelectorAll(`[data-n="${n}"]`).forEach(i=>params[i.dataset.k]=Number(i.value));
+  const r=await run('mProg',{cmd:'prog_set',n,name,params},`${n}. program mentve`);if(r&&r.ok){act.progs[n-1].name=name;act.progs[n-1].params=params;showStat()}};
 
 $('fSet').addEventListener('input',()=>{formDirty=true;msg('mSet','Nem mentett változások','warn')});
 $('fSet').addEventListener('submit',e=>e.preventDefault());
@@ -297,7 +312,9 @@ $('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!'
   if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
 
-setInterval(async()=>{if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);showStat()}}catch{}}},30000);
+async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);showStat()}}catch{}}}
+// élő követés: futás / visszaszámlálás alatt 5 s-onként, egyébként 30 s-onként
+let lastPoll=0;setInterval(()=>{if(!act||!act.on)return;const fast=act.v.running||act.v.state==='countdown';if(Date.now()-lastPoll>=(fast?5000:30000)){lastPoll=Date.now();refreshStatus()}},1000);
 if(!navigator.bluetooth)$('nobt').style.display='block';
 }
 </script>
