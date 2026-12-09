@@ -1,6 +1,6 @@
 {
-  "version": "3.0.2",
-  "file": "FormicDose_3.0.2.bin",
-  "notes": "Sorozatszám: 8 karakter (A–Z, 0–9), a weboldalon egyszer írható be, az Állapot menü végén látszik. Fordítva: 2026-12-09 22:07:00",
-  "sha256": "d82349c26036ae47ae909358969cc63a1cdf63c8d438da2acbeda2d5213e919e"
+  "version": "3.1.0",
+  "file": "FormicDose_3.1.0.bin",
+  "notes": "Készenlét: ha nem fut program, nincs Bluetooth-kapcsolat és a beállított ideig (alapból 3 perc) nem nyúltak a készülékhez, magától kikapcsol. Kikapcsolva mélyalvás: a Bluetooth leáll, az óra tovább számol, a * gomb bekapcsolja. Fordítva: 2026-12-09 22:35:35",
+  "sha256": "0cb2a12186055195e690a15b5c8c36c1925ccfff679bfdb3197d50636f0cf490"
 }
