@@ -1,6 +1,6 @@
 {
-  "version": "3.0.1",
-  "file": "FormicDose_3.0.1.bin",
-  "notes": "Párosítási kérés a Bluetooth párosítás menüpont nélkül is megjelenik a kijelzőn (# = OK, * = elutasítás). Állapot menü: Szoftver (verzió) és Fordítva (dátum, idő). Fordítva: 2026-12-09 06:03:19",
-  "sha256": "8d4f9226a636b125057ac541ae38ccc1d613013a936c6e31103db0e90f8630ac"
+  "version": "3.0.2",
+  "file": "FormicDose_3.0.2.bin",
+  "notes": "Sorozatszám: 8 karakter (A–Z, 0–9), a weboldalon egyszer írható be, az Állapot menü végén látszik. Fordítva: 2026-12-09 22:07:00",
+  "sha256": "d82349c26036ae47ae909358969cc63a1cdf63c8d438da2acbeda2d5213e919e"
 }
