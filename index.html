@@ -187,7 +187,7 @@ class Dev{
     else if(m.evt)this.event(m)}
   event(m){
     if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
-    if(m.evt==='state'){const{evt,...rest}=m;Object.assign(this.v,rest);this.v._sync=Date.now()}
+    if(m.evt==='state'){const{evt,...rest}=m;mergeStatus(this,rest)}
     if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
     if(this===act){showStat();if(m.evt==='changed')fillForm();if(m.evt==='prog')showProgs()}
   }
@@ -224,6 +224,22 @@ function render(){
 // Az eszköz adatai 5 s-onként szinkronizálódnak; közben az oldal maga számol tovább (másodpercenként)
 function fmtDur(x){if(x==null)return '–';x=Math.max(0,Math.floor(x));const d=Math.floor(x/86400),h=Math.floor(x/3600)%24,m=Math.floor(x/60)%60,s=x%60,p=n=>String(n).padStart(2,'0');return (d?d+'n ':'')+h+'ó '+p(m)+'p '+p(s)+'mp'}
 let cdRefreshed=false;
+// Szinkron: az időértékeket csak akkor vesszük át, ha a helyi számolástól 2 s-nál jobban eltérnek,
+// vagy változott az állapot / program (pl. indulás, adag után új visszaszámlálás). Így nem döcög a kijelzés.
+const TIME_KEYS=['elapsed_s','remaining_s','next_dose_s','countdown_s'];
+function mergeStatus(d,s){
+  const v=d.v,dt=v._sync?(Date.now()-v._sync)/1000:0;
+  let resync=!v._sync||s.state!==v.state||s.run_prog!==v.run_prog||s.running!==v.running;
+  if(!resync)for(const k of TIME_KEYS){
+    if(s[k]==null&&v[k]==null)continue;
+    if(s[k]==null||v[k]==null){resync=true;break}
+    const local=v[k]+(k==='elapsed_s'?dt:-dt);
+    if(Math.abs(local-s[k])>2){resync=true;break}
+  }
+  const keep={};if(!resync)for(const k of TIME_KEYS)keep[k]=v[k];
+  Object.assign(v,s);
+  if(resync)v._sync=Date.now();else Object.assign(v,keep);
+}
 function tickStat(){
   if(!act||!act.on)return;const v=act.v,dt=v._sync?(Date.now()-v._sync)/1000:0;
   if(v.state==='countdown'){
@@ -318,7 +334,7 @@ async function group(obj,label){
   for(const d of sel){
     try{if(!d.on){await d.connect();await d.cmd({cmd:'info'},30000)}
       const r=await d.cmd(obj);out.push(`${d.name}: ${r.ok?'OK'+(r.warn?' (figyelem: '+r.warn+')':''):errText(r)}`);
-      const s=await d.cmd({cmd:'status'});if(s.ok){Object.assign(d.v,s);d.v._sync=Date.now()}}
+      const s=await d.cmd({cmd:'status'});if(s.ok)mergeStatus(d,s)}
     catch(e){out.push(`${d.name}: ${e.message}`)}
     $('gRes').textContent=out.join(' · ')}
   msg('gRes',label+': '+out.join(' · '),out.every(x=>x.endsWith('OK'))?'ok':'warn');render();
@@ -331,7 +347,7 @@ $('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!'
   if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
 
-async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);act.v._sync=Date.now();showStat()}}catch{}}}
+async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat()}}catch{}}}
 setInterval(tickStat,1000);   // helyi továbbszámolás a szinkronok között
 // élő követés: futás / visszaszámlálás alatt 5 s-onként, egyébként 30 s-onként
 let lastPoll=0;setInterval(()=>{if(!act||!act.on)return;const fast=act.v.running||act.v.state==='countdown';if(Date.now()-lastPoll>=(fast?5000:30000)){lastPoll=Date.now();refreshStatus()}},1000);
