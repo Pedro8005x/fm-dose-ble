@@ -152,6 +152,26 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
   </details>
 </section>
 
+<section class="card" id="cOta" hidden><h2>Szoftverfrissítés</h2>
+  <style>
+  #oBar{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin-top:10px}
+  #oBar>div{height:100%;width:0;background:var(--acc);transition:width .3s}
+  </style>
+  <div class="kv"><span class="mute">Eszköz szoftvere</span><b id="oCur">–</b></div>
+  <div class="kv"><span class="mute">Elérhető legújabb</span><b id="oNew">–</b></div>
+  <p id="oNotes" class="mute" hidden></p>
+  <div class="row">
+    <button class="btn pri" id="oGo" disabled>Frissítés</button>
+    <button class="btn" id="oStop" hidden>Megszakítás</button>
+  </div>
+  <details style="margin-top:10px"><summary class="mute">Frissítés saját fájlból (.bin)</summary>
+    <div class="row" style="margin-top:8px"><input type="file" id="oFile" accept=".bin,application/octet-stream" aria-label="Szoftverfájl"><button class="btn" id="oFileGo">Feltöltés</button></div>
+  </details>
+  <div id="oBar" hidden><div></div></div>
+  <div id="oMsg" class="msg"></div>
+  <p class="mute">Frissítéskor a készülék kijelzőjén jóvá kell hagyni (# a „Rendben” gombon). Futó program alatt nem frissíthető. A frissítés közben a * gomb a készüléken megszakítja; sikertelen frissítés esetén a régi szoftver marad.</p>
+</section>
+
 <section class="card" id="cGrp" hidden><h2>Csoportos parancs</h2>
   <p class="mute" style="margin-top:0">A pipával jelölt eszközökre egymás után küldi ki a parancsot, és eszközönként mutatja az eredményt.</p>
   <div class="row">
@@ -178,11 +198,12 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
 
 <script>
 {
-const SVC='8d46cc34-1a18-4b1f-8f5d-50792dff208b',RX='4cab9c27-3610-413f-8963-46ab4fcaf0db',TX='c9babd6a-19cb-417a-af88-bf15ddba3ec8';
-const ERR={unknown_cmd:'Ismeretlen parancs',unknown_param:'Ismeretlen paraméter',bad_value:'Hibás érték',range:'Tartományon kívül',step:'Nem illeszkedik a lépésközhöz',readonly:'Csak olvasható',running:'Már fut egy program',not_ready:'Még nincs megvalósítva'};
+const OTA='e3b0f1a2-5c4d-4b7e-9a61-7f2d0c8e4a15',SVC='8d46cc34-1a18-4b1f-8f5d-50792dff208b',RX='4cab9c27-3610-413f-8963-46ab4fcaf0db',TX='c9babd6a-19cb-417a-af88-bf15ddba3ec8';
+const ERR={unknown_cmd:'Ismeretlen parancs',unknown_param:'Ismeretlen paraméter',bad_value:'Hibás érték',range:'Tartományon kívül',step:'Nem illeszkedik a lépésközhöz',readonly:'Csak olvasható',running:'Már fut egy program',not_ready:'Még nincs megvalósítva',busy:'A készülék most mással foglalt (menü párbeszéd, párosítás, kalibrálás)',device_off:'A készülék ki van kapcsolva',no_memory:'Nincs elég memória',ble_only:'Csak Bluetooth-on lehet',no_space:'A szoftver nem fér el (partíciós séma?)',sequence:'Adatcsomag elveszett',disconnected:'Megszakadt a kapcsolat',too_long:'A fájl hosszabb a vártnál',write:'Flash írási hiba',checksum:'Ellenőrzőösszeg hiba',verify:'A szoftverkép érvénytelen',canceled:'Megszakítva',timeout:'Nem hagyták jóvá időben'};
 const $=id=>document.getElementById(id), enc=new TextEncoder();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const devs=[]; let act=null;
+let otaRun=null, fwLatest=null;   // szoftverfrissítés
 const logLines=[];
 function log(dir,name,txt){const t=new Date().toTimeString().slice(0,8);logLines.push(`${t} ${dir} ${name}: ${txt}`);if(logLines.length>200)logLines.shift();const el=$('log');el.textContent=logLines.join('\n');el.scrollTop=el.scrollHeight}
 function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className='msg '+cls}
@@ -200,6 +221,7 @@ class Dev{
     const srv=await this.device.gatt.connect();
     const svc=await srv.getPrimaryService(SVC);
     const rx=await svc.getCharacteristic(RX), tx=await svc.getCharacteristic(TX);
+    this.ota=await svc.getCharacteristic(OTA).catch(()=>null);   // régebbi szoftveren nincs
     tx.addEventListener('characteristicvaluechanged',e=>this.data(e.target.value));
     for(let i=0;;i++){try{await tx.startNotifications();break}catch(e){if(i>=12)throw e;await sleep(2500)}} // párosítás alatt újrapróbál
     this.rx=rx;
@@ -213,6 +235,7 @@ class Dev{
     if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
     if(m.evt==='state'){const{evt,...rest}=m;mergeStatus(this,rest)}
     if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
+    if(m.evt==='ota'){otaEvent(this,m);return}
     if(this===act){showStat();if(m.evt==='changed'){fillForm();showComp()}if(m.evt==='prog')showProgs()}
   }
   cmd(obj,timeout=8000){ // egyszerre egy GATT-művelet: sorba állítjuk
@@ -240,7 +263,7 @@ function render(){
   if(!devs.length){return}
   box.innerHTML=devs.map((d,i)=>`<span class="dev${d===act?' act':''}"><input type="checkbox" data-c="${i}"${d.checked?' checked':''} aria-label="Csoporthoz"><span class="dot${d.on?' on':''}"></span><button data-d="${i}">${esc(d.name)}</button></span>`).join('');
   $('hdr').textContent=act?`${act.name} · ${act.on?'csatlakozva':'nincs kapcsolat'}${act.info?' · '+act.info.fw:''}`:'Nincs kiválasztott eszköz';
-  const has=!!act&&act.on;['cStat','cProg','cSet','cComp'].forEach(id=>$(id).hidden=!has);
+  const has=!!act&&act.on;['cStat','cProg','cSet','cComp','cOta'].forEach(id=>$(id).hidden=!has);showOta();
   $('cGrp').hidden=devs.length<1;
   $('gProg').innerHTML=progOpts(1);
   if(has){showStat();fillForm();showProgs();showComp()}
@@ -418,7 +441,90 @@ $('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!'
   if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
 
-async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat();showComp()}}catch{}}}
+
+// ---------------------------------------------------------------- Szoftverfrissítés
+const verNum=v=>String(v||'').replace(/^v/,'').split('.').map(x=>parseInt(x)||0);
+function verCmp(a,b){const x=verNum(a),y=verNum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+async function loadLatest(){try{const r=await fetch('firmware/version.json',{cache:'no-store'});if(r.ok)fwLatest=await r.json()}catch{}showOta()}
+function showOta(){
+  if(!act)return;
+  const cur=act.info&&act.info.fw;
+  $('oCur').textContent=cur?('v'+cur+(act.info.build?'  ('+act.info.build+')':'')):'–';
+  $('oNew').textContent=fwLatest?'v'+fwLatest.version:'nincs adat';
+  $('oNotes').hidden=!(fwLatest&&fwLatest.notes);if(fwLatest&&fwLatest.notes)$('oNotes').textContent=fwLatest.notes;
+  const supported=!!(act.ota&&act.info&&act.info.ota);
+  const newer=fwLatest&&cur&&verCmp(fwLatest.version,cur)>0;
+  $('oGo').disabled=!!otaRun||!supported||!fwLatest;
+  $('oGo').textContent=fwLatest?(newer?`Frissítés: v${fwLatest.version}`:`Újratelepítés: v${fwLatest.version}`):'Frissítés';
+  $('oFileGo').disabled=!!otaRun||!supported;
+  $('oStop').hidden=!otaRun;
+  if(!otaRun&&!supported&&act.on)msg('oMsg','Ez a készülékszoftver még nem frissíthető Bluetooth-on – egyszer USB-n kell feltölteni.','warn');
+}
+async function sha256hex(buf){const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+function otaEvent(d,m){
+  if(!otaRun||otaRun.dev!==d)return;
+  if(m.state==='ready'){otaRun.chunk=m.chunk||180;otaRun.ready(true)}
+  else if(m.state==='rejected'){otaRun.ready(false,m.err==='timeout'?'Nem hagyták jóvá időben a készüléken.':'A készüléken elutasították.')}
+  else if(m.state==='progress'){otaRun.acked=m.off;otaRun.wake&&otaRun.wake()}
+  else if(m.state==='done'){otaRun.done=true;otaRun.wake&&otaRun.wake()}
+  else if(m.state==='failed'){otaRun.err=errText(m);otaRun.ready&&otaRun.ready(false,otaRun.err);otaRun.wake&&otaRun.wake()}
+}
+async function otaStart(buf,version){
+  const d=act;if(!d||!d.on||otaRun)return;
+  const data=new Uint8Array(buf);
+  if(data.length<1024||data[0]!==0xE9){msg('oMsg','Ez nem ESP32 szoftverfájl (.bin).','err');return}
+  const run=otaRun={dev:d,acked:0,err:null,done:false,abort:false};showOta();
+  $('oBar').hidden=false;$('oBar').firstElementChild.style.width='0';
+  try{
+    msg('oMsg','Ellenőrzőösszeg számítása…');
+    const sha=await sha256hex(buf);
+    const okP=new Promise(res=>{run.ready=(ok,why)=>{run.ready=null;res({ok,why})}});
+    const r=await d.cmd({cmd:'ota_begin',size:data.length,sha256:sha,version:version||''});
+    if(!r.ok)throw new Error(errText(r));
+    msg('oMsg','Hagyd jóvá a frissítést a készülék kijelzőjén (Le/Fel: Rendben, majd #).','warn');
+    const to=setTimeout(()=>run.ready&&run.ready(false,'Nem jött válasz a készüléktől.'),75000);
+    const ok=await okP;clearTimeout(to);
+    if(!ok.ok)throw new Error(ok.why);
+    const t0=Date.now(),WIN=16384;let off=0;
+    const wait=()=>new Promise(res=>{run.wake=res;setTimeout(res,3000)});
+    while(off<data.length){
+      if(run.abort)throw new Error('Megszakítva');
+      if(run.err)throw new Error(run.err);
+      if(!d.on)throw new Error('Megszakadt a kapcsolat');
+      if(off-run.acked>=WIN){const a=run.acked;await wait();if(run.acked===a&&off-run.acked>=WIN&&Date.now()-(run.lastAck||t0)>15000)throw new Error('A készülék nem válaszol');if(run.acked!==a)run.lastAck=Date.now();continue}
+      const n=Math.min(run.chunk,data.length-off),pkt=new Uint8Array(4+n);
+      new DataView(pkt.buffer).setUint32(0,off,true);pkt.set(data.subarray(off,off+n),4);
+      for(let i=0;;i++){try{await d.ota.writeValueWithoutResponse(pkt);break}catch(e){if(i>=20)throw e;await sleep(20)}}
+      off+=n;
+      if((off&4095)<n||off===data.length){const pct=Math.floor(run.acked*100/data.length),sp=run.acked/Math.max(1,(Date.now()-t0)/1000),left=sp>0?Math.round((data.length-run.acked)/sp):0;
+        $('oBar').firstElementChild.style.width=pct+'%';msg('oMsg',`Feltöltés: ${pct}%  ·  ${(sp/1024).toFixed(1)} KB/s  ·  hátra kb. ${fmtSec(left)}`)}
+    }
+    // utolsó visszaigazolás és az ellenőrzés eredménye
+    const tEnd=Date.now();while(!run.done&&!run.err&&Date.now()-tEnd<20000){await wait();$('oBar').firstElementChild.style.width=Math.floor(run.acked*100/data.length)+'%'}
+    if(run.err)throw new Error(run.err);
+    if(!run.done)throw new Error('Nem jött visszaigazolás a végén');
+    $('oBar').firstElementChild.style.width='100%';
+    msg('oMsg',`Kész! A készülék újraindul${version?' a v'+version+' szoftverrel':''}. Kb. 10 s múlva csatlakozz újra.`,'ok');
+    log('✓',d.name,'szoftverfrissítés kész');
+  }catch(e){
+    msg('oMsg','Frissítés sikertelen: '+e.message+' A készüléken a régi szoftver maradt.','err');
+    if(d.on)d.cmd({cmd:'ota_abort'}).catch(()=>{});
+  }finally{otaRun=null;showOta()}
+}
+$('oGo').onclick=async()=>{
+  if(!fwLatest)return;
+  const cur=act&&act.info&&act.info.fw;
+  if(cur&&verCmp(fwLatest.version,cur)<=0&&!confirm(`A készüléken már v${cur} fut. Biztosan újratelepíted a v${fwLatest.version} verziót?`))return;
+  try{msg('oMsg','Letöltés…');const r=await fetch('firmware/'+fwLatest.file,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    const buf=await r.arrayBuffer();
+    if(fwLatest.sha256&&await sha256hex(buf)!==fwLatest.sha256.toLowerCase())throw new Error('a letöltött fájl sérült');
+    otaStart(buf,fwLatest.version)}catch(e){msg('oMsg','Nem sikerült letölteni: '+e.message,'err')}};
+$('oFileGo').onclick=async()=>{const f=$('oFile').files[0];if(!f){msg('oMsg','Válassz egy .bin fájlt.','warn');return}
+  const m=f.name.match(/(\d+\.\d+\.\d+)/);otaStart(await f.arrayBuffer(),m?m[1]:'')};
+$('oStop').onclick=()=>{if(otaRun)otaRun.abort=true};
+loadLatest();
+
+async function refreshStatus(){if(otaRun)return;if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat();showComp()}}catch{}}}
 setInterval(tickStat,1000);   // helyi továbbszámolás a szinkronok között
 // élő követés: futás / visszaszámlálás alatt 5 s-onként, egyébként 30 s-onként
 let lastPoll=0;setInterval(()=>{if(!act||!act.on)return;const fast=act.v.running||act.v.state==='countdown';if(Date.now()-lastPoll>=(fast?5000:30000)){lastPoll=Date.now();refreshStatus()}},1000);
