@@ -1,6 +1,6 @@
 {
-  "version": "3.0.0",
-  "file": "FormicDose_3.0.0.bin",
-  "notes": "Első Bluetooth-on frissíthető kiadás (próba-újratelepítés). Fordítva: 2026-12-09 05:38:17",
-  "sha256": "ba19f0c2226df428e45bb1915ccc3360c08b9cc41c817b54021a9e3d24a4b8b0"
+  "version": "3.0.1",
+  "file": "FormicDose_3.0.1.bin",
+  "notes": "Párosítási kérés a Bluetooth párosítás menüpont nélkül is megjelenik a kijelzőn (# = OK, * = elutasítás). Állapot menü: Szoftver (verzió) és Fordítva (dátum, idő). Fordítva: 2026-12-09 06:03:19",
+  "sha256": "8d4f9226a636b125057ac541ae38ccc1d613013a936c6e31103db0e90f8630ac"
 }
