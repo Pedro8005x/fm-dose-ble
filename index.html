@@ -186,7 +186,7 @@ class Dev{
     else if(m.evt)this.event(m)}
   event(m){
     if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
-    if(m.evt==='state'){const{evt,...rest}=m;Object.assign(this.v,rest)}
+    if(m.evt==='state'){const{evt,...rest}=m;Object.assign(this.v,rest);this.v._sync=Date.now()}
     if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
     if(this===act){showStat();if(m.evt==='changed')fillForm();if(m.evt==='prog')showProgs()}
   }
@@ -203,7 +203,7 @@ class Dev{
     this.info=await this.cmd({cmd:'info'},30000);
     if(this.info.name)this.name=this.info.name;
     await this.cmd({cmd:'set',v:{datetime:localISO()}});
-    const g=await this.cmd({cmd:'get',p:'*'});if(g.ok)this.v=g.v;
+    const g=await this.cmd({cmd:'get',p:'*'});if(g.ok){this.v=g.v;this.v._sync=Date.now()}
   }
   async loadProgs(){this.progs=[];for(let n=1;n<=9;n++){const r=await this.cmd({cmd:'prog_get',n});this.progs.push({n,name:r.ok?r.name:'',params:(r.ok&&r.params)||{}})}}
 }
@@ -220,13 +220,31 @@ function render(){
   $('gProg').innerHTML=progOpts(1);
   if(has){showStat();fillForm();showProgs()}
 }
+// Az eszköz adatai 5 s-onként szinkronizálódnak; közben az oldal maga számol tovább (másodpercenként)
+function fmtDur(x){if(x==null)return '–';x=Math.max(0,Math.floor(x));const d=Math.floor(x/86400),h=Math.floor(x/3600)%24,m=Math.floor(x/60)%60,s=x%60,p=n=>String(n).padStart(2,'0');return (d?d+'n ':'')+h+'ó '+p(m)+'p '+p(s)+'mp'}
+let cdRefreshed=false;
+function tickStat(){
+  if(!act||!act.on)return;const v=act.v,dt=v._sync?(Date.now()-v._sync)/1000:0;
+  if(v.state==='countdown'){
+    const cd=Math.max(0,Math.ceil((v.countdown_s??0)-dt));
+    $('sState').textContent=`Indulás ${cd} s múlva`;$('sTime').textContent=cd+' s';
+    if(cd===0&&!cdRefreshed){cdRefreshed=true;refreshStatus()}  // elindult: azonnali szinkron
+    $('sRem').textContent='–';$('sNext').textContent='–';return}
+  cdRefreshed=false;
+  if(v.running){
+    const el=v.elapsed_s!=null?v.elapsed_s+dt:(v.run_min??0)*60+dt;
+    const rem=v.remaining_s!=null?v.remaining_s-dt:(v.remaining_min??0)*60-dt;
+    $('sState').textContent=`Fut: ${v.run_prog}. program · eltelt idő`;
+    $('sTime').textContent=fmtDur(el);$('sRem').textContent=fmtDur(rem);
+    $('sNext').textContent=v.next_dose_s!=null?fmtSec(Math.max(0,Math.ceil(v.next_dose_s-dt))):'–';
+  }else{
+    $('sState').textContent='Nem fut program · utolsó futás ideje';$('sTime').textContent=fmtMin(v.run_min);
+    $('sRem').textContent='–';$('sNext').textContent='–'}
+}
 function showStat(){
   const v=act.v;
   $('sTitle').textContent=act.name;
-  $('sState').textContent=v.state==='countdown'?`Indulás ${v.countdown_s??''} s múlva`:v.running?`Fut: ${v.run_prog}. program · eltelt idő`:'Nem fut program · utolsó futás ideje';
-  $('sTime').textContent=v.state==='countdown'?(v.countdown_s??'–')+' s':fmtMin(v.run_min);
-  $('sRem').textContent=v.running?fmtMin(v.remaining_min):'–';
-  $('sNext').textContent=v.running?fmtSec(v.next_dose_s):'–';
+  tickStat();
   $('sPump').textContent=v.running||v.pumped_ml?`${(v.pumped_ml??0).toFixed(1)}${v.planned_ml?' / '+Math.round(v.planned_ml):''} ml`:'–';
   $('sLim').textContent=v.limit_pct!=null?v.limit_pct+' %':'–';
   $('sTemp').textContent=v.temp!=null?v.temp.toFixed(1)+' °C':'–';
@@ -299,7 +317,7 @@ async function group(obj,label){
   for(const d of sel){
     try{if(!d.on){await d.connect();await d.cmd({cmd:'info'},30000)}
       const r=await d.cmd(obj);out.push(`${d.name}: ${r.ok?'OK'+(r.warn?' (figyelem: '+r.warn+')':''):errText(r)}`);
-      const s=await d.cmd({cmd:'status'});if(s.ok)Object.assign(d.v,s)}
+      const s=await d.cmd({cmd:'status'});if(s.ok){Object.assign(d.v,s);d.v._sync=Date.now()}}
     catch(e){out.push(`${d.name}: ${e.message}`)}
     $('gRes').textContent=out.join(' · ')}
   msg('gRes',label+': '+out.join(' · '),out.every(x=>x.endsWith('OK'))?'ok':'warn');render();
@@ -312,7 +330,8 @@ $('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!'
   if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
 
-async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);showStat()}}catch{}}}
+async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){Object.assign(act.v,s);act.v._sync=Date.now();showStat()}}catch{}}}
+setInterval(tickStat,1000);   // helyi továbbszámolás a szinkronok között
 // élő követés: futás / visszaszámlálás alatt 5 s-onként, egyébként 30 s-onként
 let lastPoll=0;setInterval(()=>{if(!act||!act.on)return;const fast=act.v.running||act.v.state==='countdown';if(Date.now()-lastPoll>=(fast?5000:30000)){lastPoll=Date.now();refreshStatus()}},1000);
 if(!navigator.bluetooth)$('nobt').style.display='block';
