@@ -63,6 +63,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
 .big{font-size:clamp(34px,9vw,48px);font-weight:800;line-height:1;white-space:nowrap}
 .kv{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
 .kv b{font-weight:600;white-space:nowrap}
+.kv.col{flex-direction:column;gap:2px}.kv.col b{text-align:right}   /* hosszú érték: új sorban */
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 140px}
 .msg{min-height:22px;margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.warn{color:var(--warn)}.msg.ok{color:var(--acc2)}
 </style>
@@ -70,7 +71,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
   <div class="mute" id="sState">–</div>
   <div class="big" id="sTime">–</div>
   <div class="stat">
-    <div class="kv"><span>Hátralévő</span><b id="sRem">–</b></div>
+    <div class="kv col"><span>Hátralévő</span><b id="sRem">–</b></div>
     <div class="kv"><span>Következő adag</span><b id="sNext">–</b></div>
     <div class="kv"><span>Pumpált</span><b id="sPump">–</b></div>
     <div class="kv"><span>Határolás</span><b id="sLim">–</b></div>
