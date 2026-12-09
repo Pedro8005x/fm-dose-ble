@@ -458,7 +458,16 @@ function showOta(){
   $('oGo').textContent=fwLatest?(newer?`Frissítés: v${fwLatest.version}`:`Újratelepítés: v${fwLatest.version}`):'Frissítés';
   $('oFileGo').disabled=!!otaRun||!supported;
   $('oStop').hidden=!otaRun;
-  if(!otaRun&&!supported&&act.on)msg('oMsg','Ez a készülékszoftver még nem frissíthető Bluetooth-on – egyszer USB-n kell feltölteni.','warn');
+  if(!otaRun){
+    const el=$('oMsg'),own=el.dataset.ota==='1';
+    let t='';
+    if(act.on&&act.info&&act.info.ok){
+      if(!act.info.ota)t='Ez a készülékszoftver még nem frissíthető Bluetooth-on – egyszer USB-n kell feltölteni.';
+      else if(!act.ota)t='A készülék tudja a frissítést, de a telefon a régi Bluetooth-adatokat tárolja róla. Kapcsold ki, majd be a telefon Bluetooth-át (ha nem segít: a telefon Bluetooth-beállításaiban felejtsd el az eszközt és párosítsd újra), utána csatlakozz újra.';
+    }
+    if(t){msg('oMsg',t,'warn');el.dataset.ota='1'}
+    else if(own){msg('oMsg','');el.dataset.ota=''}
+  }
 }
 async function sha256hex(buf){const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 function otaEvent(d,m){
