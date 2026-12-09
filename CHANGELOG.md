@@ -2,10 +2,11 @@
 
 ## Kompatibilitás
 
-A weboldal (vezérlőoldal) jelenlegi verziója: **W1.0** (2026-12-09).
+A weboldal (vezérlőoldal) jelenlegi verziója: **W1.1** (2026-12-09).
 
 | Weboldal | Teljesen kompatibilis firmware | Megjegyzés |
 | --- | --- | --- |
+| W1.1 | 3.0.0 – 3.0.2 | Sorozatszám beírása: 3.0.2-től. 3.0.0 előtti (prototípus) szoftver nem frissíthető Bluetooth-on, csak USB-n |
 | W1.0 | 3.0.0 – 3.0.1 | 3.0.0 előtti (prototípus) szoftver nem frissíthető Bluetooth-on, csak USB-n |
 
 Ha a készüléken ezen a tartományon kívüli verzió fut, a weboldal figyelmeztet; egyes funkciók ilyenkor nem biztos, hogy működnek.
@@ -13,6 +14,9 @@ Ha a készüléken ezen a tartományon kívüli verzió fut, a weboldal figyelme
 Verziószám: **3.F.J** – 3 = hardver, F = nagyobb funkcióbővítés, J = kisebb bővítés / hibajavítás.
 
 ## Firmware
+
+### 3.0.2 – 2026-12-09
+- Sorozatszám: 8 alfanumerikus karakter (A–Z, 0–9), a weboldalról egyszer írható be, utána csak olvasható. Az Állapot menü végén látszik (Sorozatszám), a gyári alaphelyzet nem törli.
 
 ### 3.0.1 – 2026-12-09
 - Bluetooth párosítás: ha egy telefon párosítást kér (pl. a weboldalról), a készülék a „Bluetooth párosítás” menüpont megnyitása nélkül is feldobja a jóváhagyó képernyőt a 6 jegyű kóddal (# = OK, * = elutasítás). Frissítés, kalibrálás és kézi adagolás közben automatikusan elutasítja.
@@ -28,6 +32,9 @@ Első kiadás a megrendelő tesztpéldányához.
 - Szoftverfrissítés Bluetooth-on a weboldalról, jóváhagyás a készülék kijelzőjén.
 
 ## Weboldal
+
+### W1.1 – 2026-12-09
+- Eszköz beállítások: sorozatszám megjelenítése és egyszeri beírása (megerősítés után).
 
 ### W1.0 – 2026-12-09
 - Szoftverfrissítés kártya: a készülék és a legújabb elérhető verzió, frissítés vagy újratelepítés, saját .bin fájl, folyamatjelző.

@@ -125,6 +125,15 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
     <button class="btn" id="bReload">Újraolvasás</button>
   </div>
   <div class="msg" id="mSet"></div>
+  <div id="snBox" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+    <div class="kv"><span class="mute">Sorozatszám</span><b id="snVal">–</b></div>
+    <div class="row" id="snEdit" hidden style="margin-top:8px">
+      <input id="snIn" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="8 karakter: A–Z, 0–9" aria-label="Sorozatszám">
+      <button class="btn" id="bSn" style="flex:0 0 auto">Beírás</button>
+    </div>
+    <p class="mute" id="snHint" style="margin:6px 0 0"></p>
+    <div class="msg" id="mSn"></div>
+  </div>
 </section>
 
 <style>
@@ -206,7 +215,7 @@ const $=id=>document.getElementById(id), enc=new TextEncoder();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const devs=[]; let act=null;
 let otaRun=null, fwLatest=null;
-const WEB_VER='W1.0', FW_COMPAT={min:'3.0.0',max:'3.0.1'};   // a CHANGELOG.md Kompatibilitás táblázatával együtt frissítendő   // szoftverfrissítés
+const WEB_VER='W1.1', FW_COMPAT={min:'3.0.0',max:'3.0.2'};   // a CHANGELOG.md Kompatibilitás táblázatával együtt frissítendő   // szoftverfrissítés
 const logLines=[];
 function log(dir,name,txt){const t=new Date().toTimeString().slice(0,8);logLines.push(`${t} ${dir} ${name}: ${txt}`);if(logLines.length>200)logLines.shift();const el=$('log');el.textContent=logLines.join('\n');el.scrollTop=el.scrollHeight}
 function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className='msg '+cls}
@@ -323,7 +332,15 @@ function showStat(){
   $('bStart').disabled=!!busy;$('bStop').disabled=!busy;$('bStop').textContent=v.state==='countdown'?'Indulás megszakítása':'Stop';
 }
 let formDirty=false;
+function showSerial(){
+  if(!act)return;
+  const has='serial' in act.v, v=act.v.serial;
+  $('snVal').textContent=v||'–';
+  $('snEdit').hidden=!has||!!v;
+  $('snHint').textContent=!has?'Ez a készülékszoftver még nem kezeli a sorozatszámot (3.0.2-től).':(v?'Beírva, nem módosítható.':'Egyszer írható be, utána csak olvasható. Gyári alaphelyzet sem törli.');
+}
 function fillForm(){
+  showSerial();
   if(formDirty)return;const f=$('fSet'),v=act.v;
   for(const el of f.elements){if(!(el.name in v))continue;if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]??''}
 }
@@ -423,6 +440,15 @@ $('bSave').onclick=async()=>{
   if(r&&r.ok){Object.assign(act.v,v);formDirty=false;fillForm();if(r.warn==='bt_off')msg('mSet','Mentve – a Bluetooth kikapcsolt, a kapcsolat bontódik','warn')}
 };
 $('bSync').onclick=async()=>{const r=await run('mSet',{cmd:'set',v:{datetime:localISO()}},'Óra beállítva');if(r&&r.ok){act.v.datetime=localISO();if(!formDirty)fillForm()}};
+$('snIn').oninput=e=>{const el=e.target,p=el.selectionStart;el.value=el.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);el.setSelectionRange(p,p)};
+$('bSn').onclick=async()=>{
+  const v=$('snIn').value;
+  if(!/^[A-Z0-9]{8}$/.test(v)){msg('mSn','Pontosan 8 karakter kell (A–Z, 0–9).','err');return}
+  if(!confirm(`A(z) ${v} sorozatszám csak egyszer írható be, utána nem módosítható. Beírod?`))return;
+  try{const r=await act.cmd({cmd:'set',v:{serial:v}});
+    if(r.ok){act.v.serial=v;showSerial();msg('mSn','Sorozatszám beírva.','ok')}
+    else msg('mSn',r.err==='readonly'?'A készüléknek már van sorozatszáma.':errText(r),'err')}
+  catch(e){msg('mSn',e.message,'err')}};
 $('bReload').onclick=async()=>{formDirty=false;const r=await act.cmd({cmd:'get',p:'*'}).catch(e=>({ok:false,err:e.message}));if(r.ok){act.v=r.v;render();msg('mSet','Újraolvasva','ok')}else msg('mSet',errText(r),'err')};
 
 async function group(obj,label){
