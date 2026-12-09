@@ -116,7 +116,6 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
     <label><span>Szövegméret</span><select name="font"><option value="small">Kicsi</option><option value="large">Nagy</option></select></label>
     <label><span>Eszköz címe</span><input name="addr" type="number" min="1" max="65535" step="1" inputmode="numeric"></label>
     <label><span>Hőmérséklet egysége (kijelző)</span><select name="t_unit"><option value="C">°C</option><option value="F">°F</option></select></label>
-    <label class="chk"><input name="t_comp" type="checkbox"> Hőmérséklet kompenzáció</label>
     <label class="chk"><input name="bt" type="checkbox"> Bluetooth bekapcsolva</label>
     <label><span>Eszköz órája</span><input name="datetime" readonly></label>
   </form>
@@ -126,6 +125,31 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
     <button class="btn" id="bReload">Újraolvasás</button>
   </div>
   <div class="msg" id="mSet"></div>
+</section>
+
+<style>
+.cnow{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px}.cnow b{font-size:28px;font-weight:800}
+.ctab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px 10px;align-items:center;max-width:360px}
+.ctab .h{font-size:13px;color:var(--mute)}.ctab button{min-height:40px;padding:0}
+#cFig{position:relative;height:170px;margin:12px 0}#cFig svg{position:absolute;inset:0;width:100%;height:100%}
+.crow{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}.crow label{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:4px;flex:1 1 140px}
+</style>
+<section class="card" id="cComp" hidden><h2>Hőmérséklet-kompenzáció</h2>
+  <div class="cnow"><span>Hőmérséklet <b id="cTemp">–</b></span><span>Határolás <b id="cLim">–</b></span></div>
+  <div id="cFig"><svg id="cSvg" aria-label="Határolás a hőmérséklet függvényében"></svg></div>
+  <label class="chk" style="display:flex;gap:10px;align-items:center"><input id="cOn" type="checkbox" style="width:22px;min-height:22px"> Kompenzáció bekapcsolva (táblázat szerint)</label>
+  <div class="crow"><label>Abszolút alsó határ (°C) – alatta mindig 0 %<input id="cMin" type="number" min="-30" max="40" step="1" inputmode="numeric"></label></div>
+  <div class="ctab" id="cTab"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="cAdd">+ Sor</button>
+    <button class="btn" id="cDef">Alapértékek</button>
+    <button class="btn pri" id="cSave">Mentés</button>
+  </div>
+  <div class="msg" id="mComp"></div>
+  <details style="margin-top:12px"><summary>Teszt: szimulált hőmérséklet</summary>
+    <p class="mute">A chiphőmérő nem a környezeti hőmérsékletet méri. Teszthez megadható egy érték, amit az eszköz mért hőmérséklet helyett használ (újraindításig).</p>
+    <div class="row"><input id="cSim" type="number" step="0.5" inputmode="decimal" placeholder="pl. 15"><button class="btn" id="cSimOn">Beállít</button><button class="btn" id="cSimOff">Kikapcsol</button></div>
+  </details>
 </section>
 
 <section class="card" id="cGrp" hidden><h2>Csoportos parancs</h2>
@@ -189,7 +213,7 @@ class Dev{
     if(m.evt==='changed'&&m.v)Object.assign(this.v,m.v);
     if(m.evt==='state'){const{evt,...rest}=m;mergeStatus(this,rest)}
     if(m.evt==='prog'&&this.progs[m.n-1])this.progs[m.n-1].name=m.name;
-    if(this===act){showStat();if(m.evt==='changed')fillForm();if(m.evt==='prog')showProgs()}
+    if(this===act){showStat();if(m.evt==='changed'){fillForm();showComp()}if(m.evt==='prog')showProgs()}
   }
   cmd(obj,timeout=8000){ // egyszerre egy GATT-művelet: sorba állítjuk
     const run=async()=>{
@@ -216,10 +240,10 @@ function render(){
   if(!devs.length){return}
   box.innerHTML=devs.map((d,i)=>`<span class="dev${d===act?' act':''}"><input type="checkbox" data-c="${i}"${d.checked?' checked':''} aria-label="Csoporthoz"><span class="dot${d.on?' on':''}"></span><button data-d="${i}">${esc(d.name)}</button></span>`).join('');
   $('hdr').textContent=act?`${act.name} · ${act.on?'csatlakozva':'nincs kapcsolat'}${act.info?' · '+act.info.fw:''}`:'Nincs kiválasztott eszköz';
-  const has=!!act&&act.on;['cStat','cProg','cSet'].forEach(id=>$(id).hidden=!has);
+  const has=!!act&&act.on;['cStat','cProg','cSet','cComp'].forEach(id=>$(id).hidden=!has);
   $('cGrp').hidden=devs.length<1;
   $('gProg').innerHTML=progOpts(1);
-  if(has){showStat();fillForm();showProgs()}
+  if(has){showStat();fillForm();showProgs();showComp()}
 }
 // Az eszköz adatai 5 s-onként szinkronizálódnak; közben az oldal maga számol tovább (másodpercenként)
 function fmtDur(x){if(x==null)return '–';x=Math.max(0,Math.floor(x));const d=Math.floor(x/86400),h=Math.floor(x/3600)%24,m=Math.floor(x/60)%60,s=x%60,p=n=>String(n).padStart(2,'0');return (d?d+'n ':'')+h+'ó '+p(m)+'p '+p(s)+'mp'}
@@ -277,6 +301,37 @@ function fillForm(){
   if(formDirty)return;const f=$('fSet'),v=act.v;
   for(const el of f.elements){if(!(el.name in v))continue;if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]??''}
 }
+// ---- Hőmérséklet-kompenzáció
+const COMP_DEF=[[9,0],[10,17],[11,21],[12,26],[13,30],[14,34],[15,39],[16,43],[17,47],[18,52],[19,57],[20,62],[21,68],[22,75],[23,83],[24,91],[25,100]];
+let compRows=null,compDirty=false;
+function compLimitJS(t,on,min,tbl){if(t<min)return 0;if(!on||!tbl.length)return 100;const a=[...tbl].sort((x,y)=>x[0]-y[0]);
+  if(t<=a[0][0])return a[0][1];if(t>=a[a.length-1][0])return a[a.length-1][1];
+  for(let i=0;i+1<a.length;i++)if(t<a[i+1][0])return Math.round(a[i][1]+(a[i+1][1]-a[i][1])*(t-a[i][0])/(a[i+1][0]-a[i][0]));return 100}
+function readComp(){return [...document.querySelectorAll('#cTab [data-r]')].map(r=>[Number(r.querySelector('[data-t]').value),Number(r.querySelector('[data-p]').value)])}
+function drawComp(){
+  const svg=$('cSvg'),W=svg.clientWidth||320,H=svg.clientHeight||170,L=34,B=22,T=8,R=10;
+  const tbl=compRows||[],on=$('cOn').checked,min=Number($('cMin').value||0),now=act&&act.v.temp;
+  const tmin=Math.min(0,...tbl.map(r=>r[0]),min)-1,tmax=Math.max(30,...tbl.map(r=>r[0]))+1;
+  const X=t=>L+(t-tmin)/(tmax-tmin)*(W-L-R),Y=p=>T+(1-p/100)*(H-T-B);
+  let path='';for(let t=tmin;t<=tmax;t+=0.25){path+=(path?'L':'M')+X(t).toFixed(1)+','+Y(compLimitJS(t,on,min,tbl)).toFixed(1)}
+  const ticks=[];for(let t=Math.ceil(tmin/5)*5;t<=tmax;t+=5)ticks.push(`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H-B}" stroke="currentColor" opacity=".12"/><text x="${X(t)}" y="${H-6}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${t}°</text>`);
+  const yt=[0,50,100].map(p=>`<text x="${L-6}" y="${Y(p)+4}" font-size="11" text-anchor="end" fill="currentColor" opacity=".7">${p}%</text><line x1="${L}" x2="${W-R}" y1="${Y(p)}" y2="${Y(p)}" stroke="currentColor" opacity=".12"/>`);
+  const mk=now!=null?`<line x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${H-B}" stroke="var(--warn)" stroke-dasharray="3 3"/>`:'';
+  const pts=on?tbl.map(r=>`<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="3" fill="var(--acc)"/>`).join(''):'';
+  svg.innerHTML=ticks.join('')+yt.join('')+mk+`<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`+pts;
+}
+function renderCompTable(){
+  $('cTab').innerHTML='<span class="h">°C</span><span class="h">%</span><span></span>'+compRows.map((r,i)=>`<span style="display:contents" data-r="${i}"><input type="number" data-t min="-30" max="60" step="1" value="${esc(r[0])}" aria-label="Hőmérséklet"><input type="number" data-p min="0" max="100" step="1" value="${esc(r[1])}" aria-label="Százalék"><button class="btn" data-del="${i}" aria-label="Sor törlése">×</button></span>`).join('');
+  $('cAdd').disabled=compRows.length>=24;drawComp();
+}
+function showComp(){
+  if(!act)return;const v=act.v;
+  $('cTemp').textContent=v.temp!=null?v.temp.toFixed(1)+' °C'+(v.temp_sim!=null?' (teszt)':''):'–';
+  $('cLim').textContent=v.limit_pct!=null?v.limit_pct+' %':'–';
+  if(!compDirty){$('cOn').checked=!!v.t_comp;$('cMin').value=v.t_min??10;compRows=(v.t_table||COMP_DEF).map(r=>[...r]);renderCompTable()}else drawComp();
+}
+function compChanged(){compDirty=true;compRows=readComp();drawComp();msg('mComp','Nem mentett változások','warn')}
+
 function showProgs(){
   if(!act.progs.length){$('progs').innerHTML='<span class="mute">Betöltés…</span>';return}
   const num=(n,k,lab,min,max,val)=>`<label>${lab}<input type="number" data-k="${k}" data-n="${n}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(val??'')}"></label>`;
@@ -316,6 +371,22 @@ $('progs').onclick=async e=>{const b=e.target.closest('[data-ps]');if(!b)return;
   const params={};document.querySelectorAll(`[data-n="${n}"]`).forEach(i=>params[i.dataset.k]=Number(i.value));
   const r=await run('mProg',{cmd:'prog_set',n,name,params},`${n}. program mentve`);if(r&&r.ok){act.progs[n-1].name=name;act.progs[n-1].params=params;showStat()}};
 
+$('cTab').addEventListener('input',compChanged);
+$('cOn').onchange=compChanged;$('cMin').oninput=compChanged;
+$('cTab').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;compRows=readComp();compRows.splice(+b.dataset.del,1);compDirty=true;renderCompTable();msg('mComp','Nem mentett változások','warn')};
+$('cAdd').onclick=()=>{compRows=readComp();if(compRows.length>=24)return;const last=compRows[compRows.length-1]||[10,0];compRows.push([last[0]+1,Math.min(100,last[1])]);compDirty=true;renderCompTable()};
+$('cDef').onclick=()=>{compRows=COMP_DEF.map(r=>[...r]);$('cMin').value=10;compDirty=true;renderCompTable();msg('mComp','Alapértékek betöltve – a Mentéssel küldhető az eszközre','warn')};
+$('cSave').onclick=async()=>{
+  const tbl=readComp().sort((a,b)=>a[0]-b[0]);
+  if(!tbl.length){msg('mComp','Legalább egy sor kell','err');return}
+  if(new Set(tbl.map(r=>r[0])).size!==tbl.length){msg('mComp','Egy hőmérséklet csak egyszer szerepelhet','err');return}
+  const v={t_comp:$('cOn').checked,t_min:Number($('cMin').value),t_table:tbl};
+  const r=await run('mComp',{cmd:'set',v},'Mentve');
+  if(r&&r.ok){Object.assign(act.v,v);compDirty=false;compRows=tbl;renderCompTable();refreshStatus()}
+};
+$('cSimOn').onclick=async()=>{const t=Number($('cSim').value);if($('cSim').value==='')return;const r=await run('mComp',{cmd:'set',v:{temp_sim:t}},'Teszt hőmérséklet: '+t+' °C');if(r&&r.ok){act.v.temp_sim=t;refreshStatus()}};
+$('cSimOff').onclick=async()=>{const r=await run('mComp',{cmd:'set',v:{temp_sim:null}},'Teszt kikapcsolva');if(r&&r.ok){act.v.temp_sim=null;refreshStatus()}};
+new ResizeObserver(()=>{if(compRows)drawComp()}).observe($('cFig'));
 $('fSet').addEventListener('input',()=>{formDirty=true;msg('mSet','Nem mentett változások','warn')});
 $('fSet').addEventListener('submit',e=>e.preventDefault());
 $('bSave').onclick=async()=>{
@@ -347,7 +418,7 @@ $('bRaw').onclick=async()=>{let o;try{o=JSON.parse($('raw').value)}catch{log('!'
   if(!act||!act.on){log('!','oldal','Nincs csatlakoztatott eszköz');return}delete o.id;act.cmd(o).catch(e=>log('!',act.name,e.message))};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logLines.join('\n'));log('i','oldal','Napló a vágólapon')}catch{log('!','oldal','A másolás nem engedélyezett')}};
 
-async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat()}}catch{}}}
+async function refreshStatus(){if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat();showComp()}}catch{}}}
 setInterval(tickStat,1000);   // helyi továbbszámolás a szinkronok között
 // élő követés: futás / visszaszámlálás alatt 5 s-onként, egyébként 30 s-onként
 let lastPoll=0;setInterval(()=>{if(!act||!act.on)return;const fast=act.v.running||act.v.state==='countdown';if(Date.now()-lastPoll>=(fast?5000:30000)){lastPoll=Date.now();refreshStatus()}},1000);
