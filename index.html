@@ -8,6 +8,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 [hidden]{display:none!important}
+.card.fold>h2{cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.card.fold>h2::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin:0 6px 4px 0;transition:transform .2s;flex:none}
+.card.fold.closed>h2::after{transform:rotate(-45deg);margin-bottom:0}
+.card.fold.closed>h2{margin-bottom:0}
+.card.fold.closed>:not(h2){display:none!important}
+.card.fold>h2:focus-visible{outline:3px solid var(--acc2);outline-offset:4px;border-radius:6px}
 /* VOICE: munkaeszköz, nyugodt és egyértelmű – terepen, telefonon használják
    IDEA: a készülék kezelőpanelje: állapotkijelző, nagy Start/Stop, alatta a beállítások
    PICTURE: az állapotkártya, nagy futásidővel és Start/Stop gombbal
@@ -54,7 +60,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
 .dev input{width:20px;min-height:20px}.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}.dot.on{background:var(--acc)}
 .dev button{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;min-height:32px;padding:0}
 </style>
-<section class="card"><h2>Eszközök</h2>
+<section class="card" id="cDev"><h2>Eszközök</h2>
   <div class="devs" id="devs"><span class="mute">Még nincs eszköz. Az eszközön a Bluetooth legyen Be; első alkalommal a menüben indítsd a Bluetooth párosítást.</span></div>
   <p class="mute" style="margin:10px 0 0">Koppints egy eszközre a kezeléséhez. A pipával jelölt eszközök a csoportos parancsokhoz kellenek.</p>
 </section>
@@ -199,7 +205,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
 <style>
 #log{height:220px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<section class="card"><h2>Üzenetnapló</h2>
+<section class="card" id="cLogC"><h2>Üzenetnapló</h2>
   <div id="log"></div>
   <div class="row" style="margin-top:10px">
     <input id="raw" placeholder='{"cmd":"get","p":"*"}' aria-label="Nyers parancs">
@@ -581,6 +587,25 @@ $('oFileGo').onclick=async()=>{const f=$('oFile').files[0];if(!f){msg('oMsg','V�
   const m=f.name.match(/(\d+\.\d+\.\d+)/);otaStart(await f.arrayBuffer(),m?m[1]:'')};
 $('oStop').onclick=()=>{if(otaRun)otaRun.abort=true};
 loadLatest();loadLog();
+
+// ---- Összecsukható keretek (az Állapot kivételével), alapból összecsukva; az állapot böngészőnként megmarad
+(function(){
+  const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+  for(const sec of document.querySelectorAll('section.card')){
+    if(!sec.id||sec.id==='cStat')continue;
+    const h=sec.querySelector(':scope>h2');if(!h)continue;
+    sec.classList.add('fold');
+    const key='fd_fold_'+sec.id;
+    const set=open=>{sec.classList.toggle('closed',!open);h.setAttribute('aria-expanded',open);
+      if(open&&sec.id==='cComp'&&typeof drawComp==='function')requestAnimationFrame(()=>{try{drawComp()}catch{}});
+      if(open&&sec.id==='cLogC'){const el=$('log');el.scrollTop=el.scrollHeight}};
+    h.tabIndex=0;h.setAttribute('role','button');
+    set(store.get(key)==='1');
+    const tog=()=>{const open=sec.classList.contains('closed');set(open);store.set(key,open?'1':'0')};
+    h.addEventListener('click',tog);
+    h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tog()}});
+  }
+})();
 
 async function refreshStatus(){if(otaRun)return;if(act&&act.on){try{const s=await act.cmd({cmd:'status'});if(s.ok){mergeStatus(act,s);showStat();showComp()}}catch{}}}
 setInterval(tickStat,1000);   // helyi továbbszámolás a szinkronok között
