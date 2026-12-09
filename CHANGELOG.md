@@ -2,10 +2,11 @@
 
 ## Kompatibilitás
 
-A weboldal (vezérlőoldal) jelenlegi verziója: **W1.1** (2026-12-09).
+A weboldal (vezérlőoldal) jelenlegi verziója: **W1.2** (2026-12-09).
 
 | Weboldal | Teljesen kompatibilis firmware | Megjegyzés |
 | --- | --- | --- |
+| W1.2 | 3.0.0 – 3.1.0 | Készenlét beállítása: 3.1.0-tól. Sorozatszám beírása: 3.0.2-től. 3.0.0 előtti (prototípus) szoftver nem frissíthető Bluetooth-on, csak USB-n |
 | W1.1 | 3.0.0 – 3.0.2 | Sorozatszám beírása: 3.0.2-től. 3.0.0 előtti (prototípus) szoftver nem frissíthető Bluetooth-on, csak USB-n |
 | W1.0 | 3.0.0 – 3.0.1 | 3.0.0 előtti (prototípus) szoftver nem frissíthető Bluetooth-on, csak USB-n |
 
@@ -14,6 +15,10 @@ Ha a készüléken ezen a tartományon kívüli verzió fut, a weboldal figyelme
 Verziószám: **3.F.J** – 3 = hardver, F = nagyobb funkcióbővítés, J = kisebb bővítés / hibajavítás.
 
 ## Firmware
+
+### 3.1.0 – 2026-12-09
+- Készenlét (Eszköz beállítás, a Képernyő kikapcsolás után): 0 = ki, 1–60 perc, alapból 3 perc. Ha nem fut program, nincs Bluetooth-kapcsolat és ennyi ideig nem nyúltak a készülékhez, magától kikapcsol.
+- Kikapcsolt állapot: mélyalvás – a Bluetooth és a processzor leáll, az óra tovább számol; a * gomb rövid megnyomása bekapcsolja.
 
 ### 3.0.2 – 2026-12-09
 - Sorozatszám: 8 alfanumerikus karakter (A–Z, 0–9), a weboldalról egyszer írható be, utána csak olvasható. Az Állapot menü végén látszik (Sorozatszám), a gyári alaphelyzet nem törli.
@@ -32,6 +37,9 @@ Első kiadás a megrendelő tesztpéldányához.
 - Szoftverfrissítés Bluetooth-on a weboldalról, jóváhagyás a készülék kijelzőjén.
 
 ## Weboldal
+
+### W1.2 – 2026-12-09
+- Eszköz beállítások: Készenlét (perc, 0 = ki). Csak azok a mezők látszanak, amelyeket a készülék szoftvere ismer.
 
 ### W1.1 – 2026-12-09
 - Eszköz beállítások: sorozatszám megjelenítése és egyszeri beírása (megerősítés után).

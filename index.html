@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Chrome-ban futó Web Bluetooth tesztoldal FormicDose adagoló eszközök vezérléséhez. Csatlakozás után látszik az állapot, indítható és leállítható a program, átnevezhetők a programok és állíthatók az eszközbeállítások; több eszközre csoportos parancs is küldhető. Mobilra tervezett, zöld akcentusú kezelőfelület üzenetnaplóval.">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
+[hidden]{display:none!important}
 /* VOICE: munkaeszköz, nyugodt és egyértelmű – terepen, telefonon használják
    IDEA: a készülék kezelőpanelje: állapotkijelző, nagy Start/Stop, alatta a beállítások
    PICTURE: az állapotkártya, nagy futásidővel és Start/Stop gombbal
@@ -112,6 +113,7 @@ input,select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid v
   <form class="form" id="fSet">
     <label><span>Nyelv</span><select name="lang"><option value="hu">Magyar</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label>
     <label><span>Képernyő kikapcsolás (s)</span><input name="scr_off" type="number" min="20" max="600" step="10" inputmode="numeric"></label>
+    <label><span>Készenlét (perc, 0 = ki)</span><input name="standby" type="number" min="0" max="60" step="1" inputmode="numeric"></label>
     <label><span>Fényerő (%)</span><input name="bright" type="number" min="10" max="100" step="10" inputmode="numeric"></label>
     <label><span>Szövegméret</span><select name="font"><option value="small">Kicsi</option><option value="large">Nagy</option></select></label>
     <label><span>Eszköz címe</span><input name="addr" type="number" min="1" max="65535" step="1" inputmode="numeric"></label>
@@ -215,7 +217,7 @@ const $=id=>document.getElementById(id), enc=new TextEncoder();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const devs=[]; let act=null;
 let otaRun=null, fwLatest=null;
-const WEB_VER='W1.1', FW_COMPAT={min:'3.0.0',max:'3.0.2'};   // a CHANGELOG.md Kompatibilitás táblázatával együtt frissítendő   // szoftverfrissítés
+const WEB_VER='W1.2', FW_COMPAT={min:'3.0.0',max:'3.1.0'};   // a CHANGELOG.md Kompatibilitás táblázatával együtt frissítendő   // szoftverfrissítés
 const logLines=[];
 function log(dir,name,txt){const t=new Date().toTimeString().slice(0,8);logLines.push(`${t} ${dir} ${name}: ${txt}`);if(logLines.length>200)logLines.shift();const el=$('log');el.textContent=logLines.join('\n');el.scrollTop=el.scrollHeight}
 function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className='msg '+cls}
@@ -342,7 +344,7 @@ function showSerial(){
 function fillForm(){
   showSerial();
   if(formDirty)return;const f=$('fSet'),v=act.v;
-  for(const el of f.elements){if(!(el.name in v))continue;if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]??''}
+  for(const el of f.elements){if(el.name){const lab=el.closest('label');if(lab)lab.hidden=!(el.name in v)}if(!(el.name in v))continue;if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]??''}
 }
 // ---- Hőmérséklet-kompenzáció
 const COMP_DEF=[[9,0],[10,17],[11,21],[12,26],[13,30],[14,34],[15,39],[16,43],[17,47],[18,52],[19,57],[20,62],[21,68],[22,75],[23,83],[24,91],[25,100]];
@@ -434,7 +436,7 @@ $('fSet').addEventListener('input',()=>{formDirty=true;msg('mSet','Nem mentett v
 $('fSet').addEventListener('submit',e=>e.preventDefault());
 $('bSave').onclick=async()=>{
   const f=$('fSet'),v={};
-  for(const el of f.elements){if(!el.name||el.readOnly)continue;let x=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(x!==act.v[el.name])v[el.name]=x}
+  for(const el of f.elements){if(!el.name||el.readOnly||!(el.name in act.v))continue;let x=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(x!==act.v[el.name])v[el.name]=x}
   if(!Object.keys(v).length){formDirty=false;msg('mSet','Nincs változás');return}
   const r=await run('mSet',{cmd:'set',v},'Mentve');
   if(r&&r.ok){Object.assign(act.v,v);formDirty=false;fillForm();if(r.warn==='bt_off')msg('mSet','Mentve – a Bluetooth kikapcsolt, a kapcsolat bontódik','warn')}
