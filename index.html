@@ -325,8 +325,10 @@ function tickStat(){
     $('sState').textContent='Nem fut program · utolsó futás ideje';$('sTime').textContent=fmtMin(v.run_min);
     $('sRem').textContent='–';$('sNext').textContent='–'}
 }
+let startMsg=0;   // az „Indul 60 s múlva” üzenet: 1 = kiírva, 2 = a visszaszámlálás már látszott
 function showStat(){
   const v=act.v;
+  if(startMsg){if(v.state==='countdown')startMsg=2;else if(startMsg===2){msg('mStat','');startMsg=0}}
   $('sTitle').textContent=act.name;
   tickStat();
   $('sPump').textContent=v.running||v.pumped_ml?`${(v.pumped_ml??0).toFixed(1)}${v.planned_ml?' / '+Math.round(v.planned_ml):''} ml`:'–';
@@ -415,7 +417,7 @@ async function run(id,obj,okText){
   try{const r=await act.cmd(obj);if(r.ok){msg(id,r.warn==='running'?okText+' – figyelem: a program fut!':okText,r.warn?'warn':'ok')}else msg(id,errText(r),'err');return r}
   catch(e){msg(id,e.message,'err')}
 }
-$('bStart').onclick=()=>run('mStat',{cmd:'start',n:+$('selProg').value},'Indul 60 s múlva (az eszközön * megszakítja)').then(r=>{if(r&&r.ok)refreshStatus()});
+$('bStart').onclick=()=>run('mStat',{cmd:'start',n:+$('selProg').value},'Indul 60 s múlva (az eszközön * megszakítja)').then(r=>{if(r&&r.ok){startMsg=1;setTimeout(()=>{if(startMsg){startMsg=0;msg('mStat','')}},75000);refreshStatus()}});
 $('bStop').onclick=()=>run('mStat',{cmd:'stop'},'Leállítva').then(r=>{if(r&&r.ok)refreshStatus()});
 $('selProg').onchange=()=>run('mStat',{cmd:'select',n:+$('selProg').value},'Program kiválasztva').then(r=>{if(r&&r.ok){act.v.sel_prog=+$('selProg').value;showStat();showProgs()}});
 $('progs').onclick=async e=>{const b=e.target.closest('[data-ps]');if(!b)return;const n=+b.dataset.ps,name=document.querySelector(`[data-p="${n}"]`).value.trim();
